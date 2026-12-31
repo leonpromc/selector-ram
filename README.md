@@ -1,6 +1,6 @@
 # Selector de RAM para Minecraft Java (Windows)
 
-Antes de abrir el launcher, elegí cuánta RAM usar: 4, 6, 8 o 16 GB, en el perfil que quieras.
+Antes de abrir el launcher, elegí cuánta RAM usar: 2, 4, 6, 8 o 16 GB, en el perfil que quieras.
 
 ## Instalar
 

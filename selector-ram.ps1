@@ -55,37 +55,68 @@ $archivo = Join-Path $env:APPDATA '.minecraft\launcher_profiles.json'
 try { $perfiles = @(Get-Perfiles $archivo) }
 catch { Show-Aviso 'No pude leer los perfiles. Abri el launcher de Minecraft una vez y proba de nuevo.'; return }
 
+$memoria = Join-Path $env:APPDATA '.minecraft\selector-ram\ultima.txt'
+$ultimaGb = 0
+$ultimoPerfil = ''
+if (Test-Path -LiteralPath $memoria) {
+    $guardado = @(Get-Content -LiteralPath $memoria)
+    if ($guardado.Count -ge 2) { [void][int]::TryParse($guardado[0], [ref]$ultimaGb); $ultimoPerfil = $guardado[1] }
+}
+
+$ramPc = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+$recomendada = if ($ramPc -le 4) { 2 } elseif ($ramPc -le 8) { 4 } else { 6 }
+
+# Colores propios inspirados en bloques de tierra y pasto
+$fondo = [System.Drawing.Color]::FromArgb(45, 34, 26)
+$verde = [System.Drawing.Color]::FromArgb(70, 140, 50)
+$gris = [System.Drawing.Color]::FromArgb(95, 90, 85)
+$amarillo = [System.Drawing.Color]::FromArgb(255, 220, 90)
+
 $ventana = New-Object System.Windows.Forms.Form
 $ventana.Text = 'Selector de RAM'
-$ventana.ClientSize = New-Object System.Drawing.Size(435, 145)
+$ventana.ClientSize = New-Object System.Drawing.Size(540, 200)
 $ventana.StartPosition = 'CenterScreen'
 $ventana.FormBorderStyle = 'FixedDialog'
 $ventana.MaximizeBox = $false
+$ventana.BackColor = $fondo
+$ventana.ForeColor = [System.Drawing.Color]::White
+$ventana.Font = New-Object System.Drawing.Font('Consolas', 10)
+
+$pasto = New-Object System.Windows.Forms.Panel
+$pasto.Dock = 'Top'
+$pasto.Height = 8
+$pasto.BackColor = $verde
+$ventana.Controls.Add($pasto)
 
 $lista = New-Object System.Windows.Forms.ComboBox
 $lista.DropDownStyle = 'DropDownList'
-$lista.Location = New-Object System.Drawing.Point(15, 15)
-$lista.Width = 405
+$lista.Location = New-Object System.Drawing.Point(15, 20)
+$lista.Width = 510
 foreach ($pf in $perfiles) { [void]$lista.Items.Add($pf.Nombre) }
 if ($perfiles.Count) { $lista.SelectedIndex = 0 }
+for ($i = 0; $i -lt $perfiles.Count; $i++) { if ($perfiles[$i].Clave -eq $ultimoPerfil) { $lista.SelectedIndex = $i } }
 $ventana.Controls.Add($lista)
 
 $titulo = New-Object System.Windows.Forms.Label
-$titulo.Text = 'Cuanta RAM queres usar?'
+$titulo.Text = "Tu PC tiene $ramPc GB de RAM. Recomendado: $recomendada GB"
 $titulo.AutoSize = $true
-$titulo.Location = New-Object System.Drawing.Point(15, 50)
+$titulo.Location = New-Object System.Drawing.Point(15, 60)
 $ventana.Controls.Add($titulo)
 
-$ramPc = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
 $x = 15
-foreach ($gb in 4, 6, 8, 16) {
+foreach ($gb in 2, 4, 6, 8, 16) {
     $boton = New-Object System.Windows.Forms.Button
-    $boton.Text = if ($gb -eq 4) { '4 GB (normal)' } else { "$gb GB" }
+    $boton.Text = "$gb GB"
     $boton.Tag = $gb
-    $boton.Size = New-Object System.Drawing.Size(90, 50)
-    $boton.Location = New-Object System.Drawing.Point($x, 75)
+    $boton.Size = New-Object System.Drawing.Size(94, 60)
+    $boton.Location = New-Object System.Drawing.Point($x, 95)
+    $boton.FlatStyle = 'Flat'
+    $boton.FlatAppearance.BorderSize = 3
+    $boton.FlatAppearance.BorderColor = [System.Drawing.Color]::Black
     # Deja al menos 2 GB libres para Windows
     $boton.Enabled = $gb -le ($ramPc - 2)
+    $boton.BackColor = if ($boton.Enabled) { $verde } else { $gris }
+    if ($gb -eq $ultimaGb -and $boton.Enabled) { $boton.FlatAppearance.BorderColor = $amarillo }
     $boton.Add_Click({
         param($origen)
         if ($lista.SelectedIndex -lt 0) { return }
@@ -94,7 +125,10 @@ foreach ($gb in 4, 6, 8, 16) {
             return
         }
         try {
-            Set-RamEnArchivo $archivo $perfiles[$lista.SelectedIndex].Clave $origen.Tag
+            $clave = $perfiles[$lista.SelectedIndex].Clave
+            Set-RamEnArchivo $archivo $clave $origen.Tag
+            New-Item -ItemType Directory -Force (Split-Path $memoria) | Out-Null
+            Set-Content -LiteralPath $memoria -Value @("$($origen.Tag)", $clave)
             $app = Get-StartApps | Where-Object Name -eq 'Minecraft Launcher' | Select-Object -First 1
             if ($app) { Start-Process "shell:AppsFolder\$($app.AppID)" }
             else { Show-Aviso 'RAM guardada. Ahora abri el launcher.' }
@@ -102,7 +136,13 @@ foreach ($gb in 4, 6, 8, 16) {
         } catch { Show-Aviso "No se pudo: $($_.Exception.Message)" }
     })
     $ventana.Controls.Add($boton)
-    $x += 105
+    $x += 104
 }
+
+$pie = New-Object System.Windows.Forms.Label
+$pie.Text = 'El borde amarillo marca tu ultima eleccion.'
+$pie.AutoSize = $true
+$pie.Location = New-Object System.Drawing.Point(15, 170)
+$ventana.Controls.Add($pie)
 
 [void]$ventana.ShowDialog()
