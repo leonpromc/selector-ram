@@ -34,6 +34,18 @@ function Set-RamEnArchivo([string]$archivo, [string]$clave, [int]$gb) {
     [IO.File]::WriteAllText($archivo, ($datos | ConvertTo-Json -Depth 32), (New-Object Text.UTF8Encoding($false)))
 }
 
+function Reset-RamEnArchivo([string]$archivo, [string]$clave) {
+    $datos = Get-Content -LiteralPath $archivo -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+    $p = $datos.profiles.$clave
+    if ($null -eq $p) { throw 'No encontre ese perfil.' }
+    Copy-Item -LiteralPath $archivo -Destination "$archivo.bak-selector" -Force -ErrorAction Stop
+    # Quita solo la memoria; si no queda nada, el launcher usa sus valores normales
+    $otros = @("$($p.javaArgs)" -split '\s+' | Where-Object { $_ -and $_ -notmatch '^-Xm[sx]' })
+    if ($otros.Count) { $p | Add-Member -NotePropertyName javaArgs -NotePropertyValue ($otros -join ' ') -Force }
+    else { $p.PSObject.Properties.Remove('javaArgs') }
+    [IO.File]::WriteAllText($archivo, ($datos | ConvertTo-Json -Depth 32), (New-Object Text.UTF8Encoding($false)))
+}
+
 function Get-Perfiles([string]$archivo) {
     $datos = Get-Content -LiteralPath $archivo -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
     $datos.profiles.PSObject.Properties | Sort-Object { "$($_.Value.lastUsed)" } -Descending | ForEach-Object {
@@ -74,7 +86,7 @@ $amarillo = [System.Drawing.Color]::FromArgb(255, 220, 90)
 
 $ventana = New-Object System.Windows.Forms.Form
 $ventana.Text = 'Selector de RAM'
-$ventana.ClientSize = New-Object System.Drawing.Size(540, 200)
+$ventana.ClientSize = New-Object System.Drawing.Size(540, 245)
 $ventana.StartPosition = 'CenterScreen'
 $ventana.FormBorderStyle = 'FixedDialog'
 $ventana.MaximizeBox = $false
@@ -144,5 +156,26 @@ $pie.Text = 'El borde amarillo marca tu ultima eleccion.'
 $pie.AutoSize = $true
 $pie.Location = New-Object System.Drawing.Point(15, 170)
 $ventana.Controls.Add($pie)
+
+$normal = New-Object System.Windows.Forms.Button
+$normal.Text = 'Volver a lo normal'
+$normal.Size = New-Object System.Drawing.Size(510, 36)
+$normal.Location = New-Object System.Drawing.Point(15, 198)
+$normal.FlatStyle = 'Flat'
+$normal.BackColor = $gris
+$normal.Add_Click({
+    if ($lista.SelectedIndex -lt 0) { return }
+    if (Get-Process -Name Minecraft, MinecraftLauncher, javaw -ErrorAction SilentlyContinue) {
+        Show-Aviso 'Primero cerra Minecraft y el launcher (tambien el icono al lado del reloj).'
+        return
+    }
+    try {
+        Reset-RamEnArchivo $archivo $perfiles[$lista.SelectedIndex].Clave
+        Remove-Item -LiteralPath $memoria -ErrorAction SilentlyContinue
+        Show-Aviso 'Listo: ese perfil volvio a la RAM normal del launcher.'
+        $ventana.Close()
+    } catch { Show-Aviso "No se pudo: $($_.Exception.Message)" }
+})
+$ventana.Controls.Add($normal)
 
 [void]$ventana.ShowDialog()

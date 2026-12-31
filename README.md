@@ -2,6 +2,10 @@
 
 Antes de abrir el launcher, elegí cuánta RAM usar: 2, 4, 6, 8 o 16 GB, en el perfil que quieras.
 
+![Ventana del selector](captura.png)
+
+Con **Volver a lo normal** se quita la RAM personalizada del perfil.
+
 ## Instalar
 
 1. Descargá `Selector-RAM-Minecraft.zip` y extraelo.
